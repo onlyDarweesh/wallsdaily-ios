@@ -326,7 +326,7 @@ enum LivePhotoExporter {
             components += [prepared.reds[i], prepared.greens[i], prepared.blues[i], 1]
         }
         if let gradient = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colorspace: CGColorSpaceCreateDeviceRGB(),
             colorComponents: components, locations: nil,
             count: prepared.reds.count) {
             let shift = CGFloat((sin(progress * .pi * 2) + 1) / 2)
