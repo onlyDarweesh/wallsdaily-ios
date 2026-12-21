@@ -1,0 +1,40 @@
+name: WallsDaily
+options:
+  bundleIdPrefix: com.sohaib
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+targets:
+  WallsDaily:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - WallsDaily
+    info:
+      path: WallsDaily/Info.plist
+      properties:
+        CFBundleDisplayName: WallsDaily
+        UILaunchScreen:
+          UIColorName: ""
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSPhotoLibraryAddUsageDescription: WallsDaily saves wallpapers and Live Photos to your photo library when you tap Save.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sohaib.wallsdaily
+        PRODUCT_NAME: WallsDaily
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_EMIT_LOC_STRINGS: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
