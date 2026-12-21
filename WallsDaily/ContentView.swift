@@ -353,18 +353,27 @@ struct LiveDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    @MainActor
     private func saveLivePhoto() async {
+        guard !isSaving else { return }
         isSaving = true
+        defer { isSaving = false }
         do {
+            // Export is heavy Core Graphics work; keep it off the main
+            // actor so the spinner keeps animating. The exporter itself
+            // resolves UIKit/SwiftUI values on the main actor first.
             let files = try await Task.detached(priority: .userInitiated) {
                 try await LivePhotoExporter.export(scene: scene)
             }.value
+            defer {
+                try? FileManager.default.removeItem(at: files.image)
+                try? FileManager.default.removeItem(at: files.video)
+            }
             try await PhotoSaver.saveLivePhoto(imageURL: files.image, videoURL: files.video)
             status = "Live Photo saved to Photos ✓"
         } catch {
             status = "Could not save: \(error.localizedDescription)"
         }
-        isSaving = false
     }
 }
 

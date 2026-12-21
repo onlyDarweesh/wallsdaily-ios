@@ -25,12 +25,21 @@ enum PhotoSaver {
             throw NSError(domain: "WallsDaily", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Photo access was not allowed. Enable it in Settings > WallsDaily > Photos."])
         }
+        guard FileManager.default.fileExists(atPath: imageURL.path),
+              FileManager.default.fileExists(atPath: videoURL.path) else {
+            throw NSError(domain: "WallsDaily", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "The Live Photo files could not be created. Please try again."])
+        }
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
-            let options = PHAssetResourceCreationOptions()
-            options.shouldMoveFile = false
-            request.addResource(with: .photo, fileURL: imageURL, options: options)
-            request.addResource(with: .pairedVideo, fileURL: videoURL, options: options)
+            let photoOptions = PHAssetResourceCreationOptions()
+            photoOptions.shouldMoveFile = false
+            photoOptions.originalFilename = imageURL.lastPathComponent
+            request.addResource(with: .photo, fileURL: imageURL, options: photoOptions)
+            let videoOptions = PHAssetResourceCreationOptions()
+            videoOptions.shouldMoveFile = false
+            videoOptions.originalFilename = videoURL.lastPathComponent
+            request.addResource(with: .pairedVideo, fileURL: videoURL, options: videoOptions)
         }
     }
 }
