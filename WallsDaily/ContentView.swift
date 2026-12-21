@@ -24,6 +24,7 @@ struct HomeView: View {
     @State private var page = 1
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var loadGeneration = 0
 
     private let columns = [GridItem(.flexible(), spacing: 10),
                            GridItem(.flexible(), spacing: 10)]
@@ -75,7 +76,11 @@ struct HomeView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .onAppear {
-                                    if wallpaper.id == wallpapers.last?.id {
+                                    // Start the next page (and prefetch its
+                                    // thumbnails) well before the user
+                                    // reaches the bottom, not at the last cell.
+                                    if let index = wallpapers.firstIndex(where: { $0.id == wallpaper.id }),
+                                       index >= wallpapers.count - 8 {
                                         Task { await loadMore() }
                                     }
                                 }
@@ -93,26 +98,41 @@ struct HomeView: View {
                 WallpaperDetailView(wallpaper: wallpaper)
             }
             .task {
-                dailyPick = try? await WallpaperService.shared.wallpaperOfTheDay()
+                // Daily pick and feed load in parallel, not one after another.
+                async let pick = WallpaperService.shared.wallpaperOfTheDay()
                 await reload()
+                dailyPick = try? await pick
             }
         }
     }
 
     private func reload() async {
         page = 1
+        loadGeneration += 1
+        let generation = loadGeneration
         isLoading = true
         errorMessage = nil
         do {
-            wallpapers = try await WallpaperService.shared.fetch(
+            let fresh = try await WallpaperService.shared.fetch(
                 category: category, page: 1, search: searchText)
+            // Ignore stale responses if the user switched category/search
+            // while this request was in flight.
+            guard generation == loadGeneration else { return }
+            wallpapers = fresh
+            prefetchThumbnails(of: fresh)
             if wallpapers.isEmpty {
                 errorMessage = "No wallpapers found. Try another search."
             }
         } catch {
+            guard generation == loadGeneration else { return }
             errorMessage = "Could not load wallpapers. Check your internet and try again."
         }
         isLoading = false
+    }
+
+    private func prefetchThumbnails(of items: [Wallpaper]) {
+        ImageLoader.shared.prefetch(urls: items.compactMap(\.thumbURL),
+                                    maxPixelSize: WallpaperThumbnail.maxPixelSize)
     }
 
     private func loadMore() async {
@@ -122,7 +142,9 @@ struct HomeView: View {
         if let more = try? await WallpaperService.shared.fetch(
             category: category, page: page, search: searchText) {
             let known = Set(wallpapers.map(\.id))
-            wallpapers.append(contentsOf: more.filter { !known.contains($0.id) })
+            let newItems = more.filter { !known.contains($0.id) }
+            wallpapers.append(contentsOf: newItems)
+            prefetchThumbnails(of: newItems)
         }
         isLoading = false
     }
@@ -132,11 +154,8 @@ struct DailyPickCard: View {
     let wallpaper: Wallpaper
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: wallpaper.thumbURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Color.white.opacity(0.1)
-            }
+            CachedImage(url: wallpaper.heroURL, maxPixelSize: 1200,
+                        placeholderColor: Color.white.opacity(0.1))
             .frame(height: 230)
             .clipped()
 
@@ -155,19 +174,14 @@ struct DailyPickCard: View {
 }
 
 struct WallpaperThumbnail: View {
+    /// ~170pt wide cell on a 3x screen; decoding beyond this is wasted work.
+    static let maxPixelSize = 600
     let wallpaper: Wallpaper
     var body: some View {
-        AsyncImage(url: wallpaper.thumbURL) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            ZStack {
-                Color.white.opacity(0.08)
-                ProgressView()
-            }
-        }
-        .aspectRatio(9 / 16, contentMode: .fill)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .clipped()
+        CachedImage(url: wallpaper.thumbURL, maxPixelSize: Self.maxPixelSize)
+            .aspectRatio(9 / 16, contentMode: .fill)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipped()
     }
 }
 
@@ -181,16 +195,15 @@ struct WallpaperDetailView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            AsyncImage(url: wallpaper.fullURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                ZStack {
-                    AsyncImage(url: wallpaper.thumbURL) { $0.resizable().scaledToFill() }
-                        placeholder: { Color.black }
-                    ProgressView().tint(.white)
-                }
-            }
-            .ignoresSafeArea()
+            // Cached thumbnail shows instantly; the full image is decoded
+            // at screen size (1600px), not its multi-megapixel original.
+            // Saving still downloads the untouched full-resolution file.
+            CachedImage(url: wallpaper.heroURL, maxPixelSize: 900,
+                        placeholderColor: .black)
+                .ignoresSafeArea()
+            CachedImage(url: wallpaper.fullURL, maxPixelSize: 1600,
+                        placeholderColor: .clear)
+                .ignoresSafeArea()
 
             VStack(spacing: 10) {
                 if let status {
@@ -276,7 +289,7 @@ struct LiveView: View {
                                 LiveDetailView(scene: scene)
                             } label: {
                                 VStack(spacing: 8) {
-                                    AnimatedSceneView(scene: scene)
+                                    AnimatedSceneView(scene: scene, isThumbnail: true)
                                         .aspectRatio(9 / 16, contentMode: .fill)
                                         .clipShape(RoundedRectangle(cornerRadius: 16))
                                     Text(scene.name).font(.subheadline.weight(.semibold))
@@ -343,7 +356,9 @@ struct LiveDetailView: View {
     private func saveLivePhoto() async {
         isSaving = true
         do {
-            let files = try await LivePhotoExporter.export(scene: scene)
+            let files = try await Task.detached(priority: .userInitiated) {
+                try await LivePhotoExporter.export(scene: scene)
+            }.value
             try await PhotoSaver.saveLivePhoto(imageURL: files.image, videoURL: files.video)
             status = "Live Photo saved to Photos ✓"
         } catch {

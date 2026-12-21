@@ -24,15 +24,22 @@ struct LiveScene: Identifiable {
 
 struct AnimatedSceneView: View {
     let scene: LiveScene
+    /// Grid cells animate cheaply: the Live tab shows six scenes at once,
+    /// and full-rate (up to 120fps) TimelineViews with a blurred shadow
+    /// each made the whole app feel sluggish. Thumbnails tick at 20fps
+    /// with fewer particles and no shadow; the detail view gets 30fps.
+    var isThumbnail: Bool = false
+
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.periodic(from: .now,
+                               by: isThumbnail ? 1.0 / 20.0 : 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let shift = CGFloat((sin(t * 0.6) + 1) / 2)
             ZStack {
                 LinearGradient(colors: scene.colors,
                                startPoint: UnitPoint(x: 0.2, y: shift * 0.4),
                                endPoint: UnitPoint(x: 0.8, y: 1 - shift * 0.3))
-                ForEach(0..<28, id: \.self) { i in
+                ForEach(0..<(isThumbnail ? 14 : 28), id: \.self) { i in
                     Circle()
                         .fill(.white.opacity(0.55))
                         .frame(width: CGFloat(2 + (i % 4)), height: CGFloat(2 + (i % 4)))
@@ -40,9 +47,10 @@ struct AnimatedSceneView: View {
                                   y: CGFloat((i * 113 + Int(t * 22)) % 760) + 10)
                 }
                 Image(systemName: scene.symbol)
-                    .font(.system(size: 92))
+                    .font(.system(size: isThumbnail ? 54 : 92))
                     .foregroundStyle(.white.opacity(0.9))
-                    .shadow(color: .white.opacity(0.6), radius: 24)
+                    .shadow(color: .white.opacity(isThumbnail ? 0 : 0.6),
+                            radius: isThumbnail ? 0 : 24)
                     .scaleEffect(1 + 0.05 * sin(t * 1.4))
             }
         }

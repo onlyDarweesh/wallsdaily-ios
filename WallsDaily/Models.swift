@@ -14,7 +14,12 @@ struct Wallpaper: Identifiable, Codable, Hashable {
     }
 
     var fullURL: URL? { URL(string: path) }
+    /// Grid thumbnail. `thumbs.small` is only a 300x200 landscape crop,
+    /// which looks blurry stretched into a tall portrait cell, so the grid
+    /// uses `large` and relies on the image cache + downsampling for speed.
     var thumbURL: URL? { URL(string: thumbs.large) }
+    /// Aspect-correct thumbnail for the hero card / detail placeholder.
+    var heroURL: URL? { URL(string: thumbs.original) }
 }
 
 struct WallpaperResponse: Codable {

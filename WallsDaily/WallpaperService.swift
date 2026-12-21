@@ -6,6 +6,17 @@ import Foundation
 struct WallpaperService {
     static let shared = WallpaperService()
 
+    /// One reused session (connection pooling / keep-alive) instead of
+    /// URLSession.shared defaults; API responses may also be cached.
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 16 * 1024 * 1024,
+                                   diskCapacity: 64 * 1024 * 1024)
+        config.httpMaximumConnectionsPerHost = 4
+        config.timeoutIntervalForRequest = 20
+        return URLSession(configuration: config)
+    }()
+
     func fetch(category: WallpaperCategory, page: Int = 1, search: String = "") async throws -> [Wallpaper] {
         var components = URLComponents(string: "https://wallhaven.cc/api/v1/search")!
         var items: [URLQueryItem] = [
@@ -29,7 +40,7 @@ struct WallpaperService {
         var request = URLRequest(url: components.url!)
         request.setValue("WallsDaily/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw URLError(.badServerResponse)
         }
@@ -51,7 +62,7 @@ struct WallpaperService {
             URLQueryItem(name: "atleast", value: "1080x1920"),
             URLQueryItem(name: "ratios", value: "portrait")
         ]
-        let (data, _) = try await URLSession.shared.data(from: components.url!)
+        let (data, _) = try await session.data(from: components.url!)
         return try JSONDecoder().decode(WallpaperResponse.self, from: data).data.first
     }
 }
